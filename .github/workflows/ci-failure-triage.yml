@@ -1,0 +1,65 @@
+name: CI Failure Triage
+
+# Factory CI Steward (Factory-AI/droid-action, templates/droid-ci-steward.yml)
+# in diagnosis-only mode. When a watched workflow fails on a pull request,
+# Droid reads the failed job logs and updates one "CI Steward" comment on the
+# PR with the failing step, the root cause and a suggested fix.
+#
+# workflow_run always runs this file from the default branch, so a PR cannot
+# change how its own failures are triaged.
+
+on:
+  workflow_run:
+    # Must match the `name:` of each watched workflow.
+    workflows: ["CI", "QA", "Droid Auto Review"]
+    types: [completed]
+
+# Comment only. auto_fix stays off, so Droid gets no shell or file-editing
+# tools and cannot push. actions: read lets it read job logs but not rerun jobs.
+permissions:
+  actions: read
+  contents: read
+  pull-requests: write
+  id-token: write
+
+jobs:
+  ci-steward:
+    # Same-repo PRs only: this job holds secrets, so a fork's commit must
+    # never be checked out here. Cancelled and skipped runs are ignored.
+    if: >
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      (github.event.workflow_run.conclusion == 'failure' ||
+       github.event.workflow_run.conclusion == 'timed_out')
+    # Queue rather than cancel: the first run on a commit waits for every
+    # check and covers them all, and later runs for that commit exit early.
+    concurrency:
+      group: ci-steward-${{ github.event.workflow_run.pull_requests[0].number || github.event.workflow_run.head_branch }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout the commit that failed
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      # Droid would otherwise load hooks, plugins and MCP servers from the PR's
+      # .factory/ directory in a job that holds the Factory API key.
+      - name: Drop the PR's Droid config
+        run: rm -rf .factory
+
+      - name: Run CI Steward
+        uses: Factory-AI/droid-action@main
+        with:
+          factory_api_key: ${{ secrets.FACTORY_API_KEY }}
+          ci_steward: "true"
+          auto_fix: "false"
+          retry_mode: "off"
+          instructions: |
+            For each failed check, give the failing job and step, the root cause (cite file and line when the failure comes from code in this pull request), and a suggested fix. A short code snippet is fine when it makes the fix clearer.
+            Put everything in the CI Steward comment. Do not post inline review comments and do not rerun jobs.
+            QA: the FAIL or BLOCKED rows are in the "Run QA" step log of the qa job; the "QA gate" step only reports that they exist.
+            Droid Auto Review: the job fails only when the review itself could not run, not because of findings. Report the error that stopped it.
