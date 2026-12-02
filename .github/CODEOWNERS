@@ -1,0 +1,9 @@
+# Changes to these paths need a review from a code owner. The risk-gate
+# workflow treats the same paths as high risk.
+/.github/workflows/  @factory-divya-nair
+/.factory/           @factory-divya-nair
+package.json         @factory-divya-nair
+package-lock.json    @factory-divya-nair
+/.github/CODEOWNERS  @factory-divya-nair
+/CODEOWNERS          @factory-divya-nair
+/docs/CODEOWNERS     @factory-divya-nair

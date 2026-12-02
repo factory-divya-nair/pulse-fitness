@@ -1,0 +1,177 @@
+name: Risk Gate
+
+# Publishes the "risk-gate" check. A pull request is high risk when it changes
+# more than MAX_CHANGED_LINES lines (additions plus deletions) or touches
+# workflows, dependency manifests, CODEOWNERS or .factory/. A high-risk PR fails
+# the check until someone other than the author, with write access, approves
+# its current head commit. Every other PR passes, and the auto-merge job turns
+# on squash auto-merge so GitHub merges it once all required checks are green.
+#
+# Only PR metadata is read through the API: no PR code is checked out or run.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  pull_request_review:
+    types: [submitted, dismissed]
+
+permissions: {}
+
+concurrency:
+  group: risk-gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  MAX_CHANGED_LINES: 400
+
+jobs:
+  risk-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      low_risk: ${{ steps.classify.outputs.low_risk }}
+    steps:
+      - name: Classify pull request
+        id: classify
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          set -euo pipefail
+          pr="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER")"
+          lines=$(( $(jq .additions <<<"$pr") + $(jq .deletions <<<"$pr") ))
+          changed_files="$(jq .changed_files <<<"$pr")"
+
+          # Renames count under both names, so moving a file out of a
+          # sensitive path is still caught.
+          files="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files?per_page=100" \
+            --jq '.[] | .filename, (.previous_filename // empty)')"
+          sensitive="$(grep -E '^(\.github/workflows/|\.factory/)|(^|/)package(-lock)?\.json$|^(\.github/|docs/)?CODEOWNERS$' <<<"$files" | sort -u || true)"
+
+          reasons=()
+          if [ "$lines" -gt "$MAX_CHANGED_LINES" ]; then
+            reasons+=("changes $lines lines (limit $MAX_CHANGED_LINES)")
+          fi
+          # The files API lists at most 3000 files; treat a longer list as unknown.
+          if [ "$changed_files" -gt 3000 ]; then
+            reasons+=("changes $changed_files files, more than the API can list")
+          fi
+          if [ -n "$sensitive" ]; then
+            reasons+=("touches sensitive paths: $(paste -sd ' ' <<<"$sensitive")")
+          fi
+
+          # A reviewer's latest APPROVED, CHANGES_REQUESTED or DISMISSED review
+          # is their verdict; it counts only if it approves the head commit
+          # this run is checking.
+          approvers="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/reviews?per_page=100" --jq '.[]' \
+            | jq -rs --arg sha "$HEAD_SHA" --arg author "$PR_AUTHOR" '
+                map(select(.user.type == "User"
+                  and .user.login != $author
+                  and (.author_association | IN("OWNER", "MEMBER", "COLLABORATOR"))
+                  and (.state | IN("APPROVED", "CHANGES_REQUESTED", "DISMISSED"))))
+                | group_by(.user.login) | map(last)
+                | map(select(.state == "APPROVED" and .commit_id == $sha) | .user.login)
+                | join(" ")')"
+
+          {
+            echo "### risk-gate"
+            echo
+            echo "- Changed lines: $lines (limit $MAX_CHANGED_LINES)"
+            echo "- Changed files: $changed_files"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ ${#reasons[@]} -eq 0 ]; then
+            echo "low_risk=true" >> "$GITHUB_OUTPUT"
+            echo "- Result: **low risk**, eligible for auto-merge" >> "$GITHUB_STEP_SUMMARY"
+            echo "Low risk."
+            exit 0
+          fi
+
+          echo "low_risk=false" >> "$GITHUB_OUTPUT"
+          for r in "${reasons[@]}"; do echo "- High risk: $r" >> "$GITHUB_STEP_SUMMARY"; done
+          if [ -n "$approvers" ]; then
+            echo "- Result: **high risk, approved** by $approvers. A person merges it." >> "$GITHUB_STEP_SUMMARY"
+            echo "High risk, approved by $approvers."
+            exit 0
+          fi
+          echo "- Result: **blocked** until a reviewer with write access (not the author) approves commit ${HEAD_SHA:0:7}" >> "$GITHUB_STEP_SUMMARY"
+          printf '::error::High-risk PR needs a human approval of the head commit: %s\n' "$(IFS=';'; echo "${reasons[*]}")"
+          exit 1
+
+  auto-merge:
+    needs: risk-gate
+    # Fork PRs get a read-only token and always need a person to merge.
+    if: >-
+      always()
+      && needs.risk-gate.outputs.low_risk != ''
+      && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Turn auto-merge on or off
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          LOW_RISK: ${{ needs.risk-gate.outputs.low_risk }}
+          GATE_RESULT: ${{ needs.risk-gate.result }}
+          REQUIRED_CHECKS: |-
+            checks
+            QA
+            Droid Review
+            risk-gate
+        run: |
+          set -euo pipefail
+          pr="$(gh pr view "$PR_NUMBER" -R "$GITHUB_REPOSITORY" --json state,isDraft,headRefOid,autoMergeRequest)"
+          if [ "$(jq -r .state <<<"$pr")" != "OPEN" ]; then
+            echo "PR is not open."; exit 0
+          fi
+          enabled_by="$(jq -r '.autoMergeRequest.enabledBy.login // empty' <<<"$pr")"
+
+          if [ "$LOW_RISK" != "true" ]; then
+            # Undo only what this workflow turned on; a person's choice stays.
+            if [ "$enabled_by" = "github-actions" ] || [ "$enabled_by" = "github-actions[bot]" ]; then
+              gh pr merge "$PR_NUMBER" -R "$GITHUB_REPOSITORY" --disable-auto
+              echo "::notice::PR became high risk; turned auto-merge off."
+            fi
+            exit 0
+          fi
+          if [ "$GATE_RESULT" != "success" ]; then
+            echo "risk-gate did not pass."; exit 0
+          fi
+          if [ "$(jq -r .isDraft <<<"$pr")" = "true" ]; then
+            echo "::notice::Draft PR; auto-merge waits for ready for review."; exit 0
+          fi
+          if [ "$(jq -r .headRefOid <<<"$pr")" != "$HEAD_SHA" ]; then
+            echo "A newer commit was pushed; its own run decides."; exit 0
+          fi
+          if [ -n "$enabled_by" ]; then
+            echo "Auto-merge is already on (enabled by $enabled_by)."; exit 0
+          fi
+
+          # gh merges at once, without waiting, when GitHub reports the PR as
+          # mergeable. Until the base branch requires every gate, pending or
+          # failing checks would not stop that, so do nothing until they are
+          # all required.
+          required="$(gh api "repos/$GITHUB_REPOSITORY/rules/branches/$BASE_REF" \
+            --jq '.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context')"
+          missing=()
+          while IFS= read -r ctx; do
+            grep -qxF "$ctx" <<<"$required" || missing+=("$ctx")
+          done <<<"$REQUIRED_CHECKS"
+          if [ ${#missing[@]} -gt 0 ]; then
+            printf '::notice::Not turning on auto-merge: %s does not require these checks yet: %s\n' "$BASE_REF" "$(IFS=','; echo "${missing[*]}")"
+            exit 0
+          fi
+
+          gh pr merge "$PR_NUMBER" -R "$GITHUB_REPOSITORY" --auto --squash --match-head-commit "$HEAD_SHA"
+          echo "::notice::Auto-merge (squash) is on; GitHub merges once all required checks pass."
