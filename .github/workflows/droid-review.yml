@@ -2,7 +2,7 @@ name: Droid Auto Review
 
 on:
   pull_request:
-    types: [opened, ready_for_review, reopened]
+    types: [opened, synchronize, ready_for_review, reopened]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -19,11 +19,13 @@ jobs:
       issues: write
       id-token: write
       actions: read
+      checks: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
         with:
           fetch-depth: 1
+          persist-credentials: false
       - name: Run Droid Auto Review
         uses: Factory-AI/droid-action@main
         with:
@@ -31,3 +33,6 @@ jobs:
           automatic_review: true
           automatic_security_review: true
           allowed_bots: factory-droid
+          fail_on_severity: P1
+          security_block_on_high: 'true'
+          review_auto_resolve: true
