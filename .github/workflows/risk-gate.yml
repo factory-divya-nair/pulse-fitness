@@ -8,29 +8,34 @@ name: Risk Gate
 # on squash auto-merge so GitHub merges it once all required checks are green.
 #
 # Only PR metadata is read through the API: no PR code is checked out or run.
+# The step scripts are exercised by src/test/riskGate.test.ts.
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    # "edited" covers a change of base branch.
+    types: [opened, synchronize, reopened, ready_for_review, edited]
   pull_request_review:
     types: [submitted, dismissed]
 
 permissions: {}
 
 concurrency:
-  group: risk-gate-${{ github.event.pull_request.number }}
+  group: risk-gate-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
   cancel-in-progress: true
 
 env:
   MAX_CHANGED_LINES: 400
 
+# Never give the risk-gate job a job-level "if": a skipped run counts as
+# passing for the required check.
 jobs:
   risk-gate:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
-      contents: read
-      pull-requests: read
+      # Write access only to turn off auto-merge that this workflow turned on.
+      contents: write
+      pull-requests: write
     outputs:
       low_risk: ${{ steps.classify.outputs.low_risk }}
     steps:
@@ -41,11 +46,14 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           set -euo pipefail
           pr="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER")"
           lines=$(( $(jq .additions <<<"$pr") + $(jq .deletions <<<"$pr") ))
           changed_files="$(jq .changed_files <<<"$pr")"
+          live_base="$(jq -r .base.ref <<<"$pr")"
+          auto_merge_by="$(jq -r '.auto_merge.enabled_by.login // empty' <<<"$pr")"
 
           # Renames count under both names, so moving a file out of a
           # sensitive path is still caught.
@@ -63,6 +71,14 @@ jobs:
           fi
           if [ -n "$sensitive" ]; then
             reasons+=("touches sensitive paths: $(paste -sd ' ' <<<"$sensitive")")
+          fi
+
+          # Auto-merge this workflow turned on must be off before the gate can
+          # pass for a PR that is no longer eligible, so GitHub never merges a
+          # high-risk or retargeted PR without a person.
+          if [ "$auto_merge_by" = "github-actions[bot]" ] && { [ ${#reasons[@]} -gt 0 ] || [ "$live_base" != "$DEFAULT_BRANCH" ]; }; then
+            gh pr merge "$PR_NUMBER" -R "$GITHUB_REPOSITORY" --disable-auto
+            echo "::notice::PR is no longer eligible for auto-merge; turned it off."
           fi
 
           # A reviewer's latest APPROVED, CHANGES_REQUESTED or DISMISSED review
@@ -105,48 +121,39 @@ jobs:
 
   auto-merge:
     needs: risk-gate
-    # Fork PRs get a read-only token and always need a person to merge.
-    if: >-
-      always()
-      && needs.risk-gate.outputs.low_risk != ''
-      && github.event.pull_request.head.repo.full_name == github.repository
+    if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: write
       pull-requests: write
     steps:
-      - name: Turn auto-merge on or off
+      - name: Turn on auto-merge
+        id: enable
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           BASE_REF: ${{ github.event.pull_request.base.ref }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          IS_FORK: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
           LOW_RISK: ${{ needs.risk-gate.outputs.low_risk }}
           GATE_RESULT: ${{ needs.risk-gate.result }}
-          REQUIRED_CHECKS: |-
-            checks
-            QA
-            Droid Review
-            risk-gate
         run: |
           set -euo pipefail
-          pr="$(gh pr view "$PR_NUMBER" -R "$GITHUB_REPOSITORY" --json state,isDraft,headRefOid,autoMergeRequest)"
+          if [ "$LOW_RISK" != "true" ] || [ "$GATE_RESULT" != "success" ]; then
+            echo "Not low risk, or risk-gate did not pass."; exit 0
+          fi
+          # Fork PRs get a read-only token and always need a person to merge.
+          if [ "$IS_FORK" = "true" ]; then
+            echo "Fork PR; a person merges it."; exit 0
+          fi
+          if [ "$BASE_REF" != "$DEFAULT_BRANCH" ]; then
+            echo "::notice::Auto-merge is only for PRs into $DEFAULT_BRANCH."; exit 0
+          fi
+          pr="$(gh pr view "$PR_NUMBER" -R "$GITHUB_REPOSITORY" --json state,isDraft,headRefOid,baseRefName,autoMergeRequest)"
           if [ "$(jq -r .state <<<"$pr")" != "OPEN" ]; then
             echo "PR is not open."; exit 0
-          fi
-          enabled_by="$(jq -r '.autoMergeRequest.enabledBy.login // empty' <<<"$pr")"
-
-          if [ "$LOW_RISK" != "true" ]; then
-            # Undo only what this workflow turned on; a person's choice stays.
-            if [ "$enabled_by" = "github-actions" ] || [ "$enabled_by" = "github-actions[bot]" ]; then
-              gh pr merge "$PR_NUMBER" -R "$GITHUB_REPOSITORY" --disable-auto
-              echo "::notice::PR became high risk; turned auto-merge off."
-            fi
-            exit 0
-          fi
-          if [ "$GATE_RESULT" != "success" ]; then
-            echo "risk-gate did not pass."; exit 0
           fi
           if [ "$(jq -r .isDraft <<<"$pr")" = "true" ]; then
             echo "::notice::Draft PR; auto-merge waits for ready for review."; exit 0
@@ -154,6 +161,10 @@ jobs:
           if [ "$(jq -r .headRefOid <<<"$pr")" != "$HEAD_SHA" ]; then
             echo "A newer commit was pushed; its own run decides."; exit 0
           fi
+          if [ "$(jq -r .baseRefName <<<"$pr")" != "$BASE_REF" ]; then
+            echo "The PR was retargeted; the run for that edit decides."; exit 0
+          fi
+          enabled_by="$(jq -r '.autoMergeRequest.enabledBy.login // empty' <<<"$pr")"
           if [ -n "$enabled_by" ]; then
             echo "Auto-merge is already on (enabled by $enabled_by)."; exit 0
           fi
@@ -162,12 +173,14 @@ jobs:
           # mergeable. Until the base branch requires every gate, pending or
           # failing checks would not stop that, so do nothing until they are
           # all required.
-          required="$(gh api "repos/$GITHUB_REPOSITORY/rules/branches/$BASE_REF" \
+          required_checks=(checks QA "Droid Review" risk-gate)
+          base_path="$(jq -rn --arg ref "$BASE_REF" '$ref | @uri')"
+          required="$(gh api "repos/$GITHUB_REPOSITORY/rules/branches/$base_path" \
             --jq '.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context')"
           missing=()
-          while IFS= read -r ctx; do
+          for ctx in "${required_checks[@]}"; do
             grep -qxF "$ctx" <<<"$required" || missing+=("$ctx")
-          done <<<"$REQUIRED_CHECKS"
+          done
           if [ ${#missing[@]} -gt 0 ]; then
             printf '::notice::Not turning on auto-merge: %s does not require these checks yet: %s\n' "$BASE_REF" "$(IFS=','; echo "${missing[*]}")"
             exit 0
