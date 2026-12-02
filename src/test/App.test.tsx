@@ -42,6 +42,6 @@ describe('App', () => {
 
   it('renders a not found page for unknown routes', () => {
     renderAt('/nope')
-    expect(screen.getByRole('heading', { name: /page not found/i })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /page missing/i })).toBeInTheDocument()
   })
 })
