@@ -11,10 +11,10 @@
         var stored = null
         try {
           stored = localStorage.getItem('pulse-theme')
-        } catch (e) {}
+        } catch {}
         var light = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches
         document.documentElement.dataset.theme = stored === 'light' || stored === 'dark' ? stored : light ? 'light' : 'dark'
-      } catch (e) {}
+      } catch {}
     </script>
   </head>
   <body>
