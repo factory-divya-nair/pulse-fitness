@@ -142,10 +142,14 @@ main { flex: 1; }
 .footer__links a:hover { color: var(--text); }
 .footer__note { font-size: 0.8rem; color: var(--muted); margin-top: 2rem; }
 
-/* Between 721px and 900px the nav is still shown, so the header needs tighter spacing to keep Join Now on one line. */
+/* Between 721px and 900px the nav is still shown, so the header needs tighter spacing to keep Join Now on one line without overflowing. */
 @media (max-width: 900px) {
-  .nav { gap: 1rem; }
   .header__inner { gap: 0.75rem; }
+  .logo { font-size: 1.2rem; }
+  .nav { gap: 1rem; }
+  .nav__link { font-size: 0.8rem; }
+  .header__actions { gap: 0.5rem; }
+  .header__actions .btn { padding-inline: 0.9rem; }
 }
 
 @media (max-width: 720px) {
@@ -153,8 +157,12 @@ main { flex: 1; }
   .header__inner { gap: 0.5rem; }
   .logo { font-size: 1.1rem; }
   .logo span { letter-spacing: 0.12em; }
-  .header__actions { gap: 0.5rem; }
-  .header__actions .btn { padding-inline: 0.9rem; }
   .theme-toggle { width: 2rem; height: 2rem; }
   .hero { padding: 4.5rem 0; }
+}
+
+@media (max-width: 360px) {
+  .logo { font-size: 0.9rem; }
+  .logo span { letter-spacing: 0.08em; }
+  .header__actions .btn { padding-inline: 0.7rem; font-size: 0.75rem; }
 }

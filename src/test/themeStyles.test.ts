@@ -50,5 +50,12 @@ describe('theme toggle styles', () => {
     const tablet = css.match(/@media \(max-width: 900px\) \{([\s\S]*?)\n\}/)?.[1] ?? ''
     expect(tablet).toMatch(/\.nav \{ gap: 1rem; \}/)
     expect(tablet).toMatch(/\.header__inner \{ gap: 0\.75rem; \}/)
+    expect(tablet).toMatch(/\.logo \{ font-size: 1\.2rem; \}/)
+  })
+
+  it('shrinks the logo and Join Now on the narrowest phones so the header fits at 320px', () => {
+    const phone = css.match(/@media \(max-width: 360px\) \{([\s\S]*?)\n\}/)?.[1] ?? ''
+    expect(phone).toMatch(/\.logo \{ font-size: 0\.9rem; \}/)
+    expect(phone).toMatch(/\.header__actions \.btn \{[^}]*font-size: 0\.75rem/)
   })
 })
