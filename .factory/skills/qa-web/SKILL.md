@@ -86,11 +86,11 @@ Pick only the flows the diff touches, plus adjacent integration checks. Map chan
 4. Each card has a "Choose <plan>" link (a real link, reachable with Tab and activated with Enter) pointing to `/join?plan=<plan id>`. Clicking it opens the join page with that plan preselected (see **join**).
 
 ### join
-1. From `/memberships`, click "Choose <plan>" for each plan in turn (use the keyboard for at least one). The URL is `/join?plan=<id>` and the heading reads "Join Pulse Fitness".
+1. From `/memberships`, click "Choose <plan>" for each plan in turn (use the keyboard for at least one). The URL is `/join?plan=<id>`, the page opens scrolled to the top (also when chosen from far down the page on mobile), and the heading reads "Join Pulse Fitness".
 2. The "Selected plan" summary shows the plan's name, monthly price (`$X.XX` "/mo"), tagline, features, and fee line from `src/data/plans.ts`. The "Plan" select shows the same plan, and the submit button reads "Join <plan>".
 3. Switch the plan with the "Plan" select: the summary, URL `plan` param, and button update without losing typed form values.
 4. The "Home club" select lists one option per club in `src/data/locations.ts` (plus the "Choose a club" placeholder).
-5. Submit empty: errors appear under Full name ("Enter your name."), Email ("Enter your email."), and Home club ("Choose a home club."); no confirmation shows. Enter an invalid email such as `sam@example`: "Enter a valid email address." appears.
+5. Submit empty: errors appear under Full name ("Enter your name."), Email ("Enter your email."), and Home club ("Choose a home club."); no confirmation shows. Enter an invalid email such as `sam@example` and submit again: "Enter a valid email address." appears. After each failed submit, focus moves to the first invalid field.
 6. Fill valid synthetic values and submit: an on-page confirmation "You're in, <first name>" names the plan and club ("Welcome to the <plan> membership at <club>"). Nothing is sent over the network (no new requests in the browser's network log on submit).
 7. Boundary: open `/join` and `/join?plan=unknown`. The summary reads "No plan selected" with a "compare memberships" link to `/memberships`, the Plan select is empty, and submitting asks to "Choose a plan.".
 

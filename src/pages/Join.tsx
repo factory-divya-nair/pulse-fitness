@@ -1,12 +1,14 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import PlanDetails from '../components/PlanDetails.tsx'
 import { locations } from '../data/locations.ts'
 import { plans } from '../data/plans.ts'
 
 type Field = 'plan' | 'name' | 'email' | 'club'
 type Errors = Partial<Record<Field, string>>
 
-const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+// Requires a dotted domain whose labels are non-empty and don't start or end with a hyphen.
+const emailPattern = /^[^\s@]+@(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,}$/
 
 export default function Join() {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -16,6 +18,19 @@ export default function Join() {
   const [clubId, setClubId] = useState('')
   const [errors, setErrors] = useState<Errors>({})
   const [submitted, setSubmitted] = useState<{ planName: string; firstName: string; clubName: string } | null>(null)
+  const [failedAttempts, setFailedAttempts] = useState(0)
+  const formRef = useRef<HTMLFormElement>(null)
+  const isConfirmed = submitted !== null
+
+  // Client-side navigation keeps the previous page's scroll position (e.g. from far down
+  // the stacked plan cards on mobile), so start at the top on entry and on confirmation.
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [isConfirmed])
+
+  useEffect(() => {
+    if (failedAttempts > 0) formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
+  }, [failedAttempts])
 
   function choosePlan(id: string) {
     setSearchParams(id ? { plan: id } : {}, { replace: true })
@@ -32,7 +47,10 @@ export default function Join() {
     const club = locations.find((l) => l.id === clubId)
     if (!club) next.club = 'Choose a home club.'
     setErrors(next)
-    if (!plan || !club || Object.keys(next).length > 0) return
+    if (!plan || !club || Object.keys(next).length > 0) {
+      setFailedAttempts((n) => n + 1)
+      return
+    }
     setSubmitted({ planName: plan.name, firstName: name.trim().split(/\s+/)[0], clubName: club.name })
   }
 
@@ -75,17 +93,7 @@ export default function Join() {
           {plan ? (
             <>
               <h2>{plan.name}</h2>
-              <p className="plan__price">
-                ${plan.monthlyPrice.toFixed(2)}
-                <span>/mo</span>
-              </p>
-              <p className="muted">{plan.tagline}</p>
-              <ul className="plan__features">
-                {plan.features.map((feature) => (
-                  <li key={feature}>{feature}</li>
-                ))}
-              </ul>
-              <p className="plan__fee muted">${plan.enrollmentFee} enrollment fee · ${plan.annualFee} annual fee</p>
+              <PlanDetails plan={plan} />
             </>
           ) : (
             <>
@@ -96,7 +104,7 @@ export default function Join() {
             </>
           )}
         </aside>
-        <form className="card join__form" onSubmit={handleSubmit} noValidate aria-label="Join form">
+        <form ref={formRef} className="card join__form" onSubmit={handleSubmit} noValidate aria-label="Join form">
           <label className="field">
             <span className="field__label">Plan</span>
             <select value={plan?.id ?? ''} onChange={(e) => choosePlan(e.target.value)} {...fieldProps('plan')}>

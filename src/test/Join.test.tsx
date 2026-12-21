@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import App from '../App.tsx'
 import { locations } from '../data/locations.ts'
 import { plans } from '../data/plans.ts'
@@ -80,14 +80,36 @@ describe('Join flow', () => {
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
   })
 
-  it('rejects an invalid email address', async () => {
+  it.each(['sam@example', 'sam@example..com', 'sam@-example.com', 'sam example@example.com'])('rejects the invalid email address %s', async (email) => {
     const user = userEvent.setup()
     renderAt('/join?plan=plus')
-    await fillForm(user, { email: 'sam@example' })
+    await fillForm(user, { email })
     await user.click(screen.getByRole('button', { name: 'Join Plus' }))
     expect(screen.getByLabelText(/email/i)).toHaveAttribute('aria-invalid', 'true')
     expect(screen.getByText('Enter a valid email address.')).toBeInTheDocument()
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+
+  it('moves focus to the first invalid field after a failed submit', async () => {
+    const user = userEvent.setup()
+    renderAt('/join?plan=plus')
+    await user.click(screen.getByRole('button', { name: 'Join Plus' }))
+    expect(screen.getByLabelText(/full name/i)).toHaveFocus()
+    await fillForm(user, { email: 'sam@example..com', club: '' })
+    await user.click(screen.getByRole('button', { name: 'Join Plus' }))
+    expect(screen.getByLabelText(/email/i)).toHaveFocus()
+  })
+
+  it('scrolls to the top when the join page opens but not when the plan changes', async () => {
+    const user = userEvent.setup()
+    const scrollTo = vi.spyOn(window, 'scrollTo')
+    renderAt('/memberships')
+    scrollTo.mockClear()
+    await user.click(screen.getByRole('link', { name: 'Choose Studio' }))
+    expect(scrollTo).toHaveBeenCalledWith(0, 0)
+    scrollTo.mockClear()
+    await user.selectOptions(screen.getByRole('combobox', { name: /plan/i }), 'basic')
+    expect(scrollTo).not.toHaveBeenCalled()
   })
 
   it('shows a confirmation naming the plan after a valid submit', async () => {
