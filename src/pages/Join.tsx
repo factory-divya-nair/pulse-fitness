@@ -7,9 +7,11 @@ import { plans } from '../data/plans.ts'
 type Field = 'plan' | 'name' | 'email' | 'club'
 type Errors = Partial<Record<Field, string>>
 
-// Requires a dotted domain whose labels are non-empty and don't start or end with a hyphen,
-// ending in an alphabetic or punycode (xn--) top-level domain. Domains are case-insensitive.
-const emailPattern = /^[^\s@]+@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:[a-z]{2,}|xn--[a-z0-9-]*[a-z0-9])$/i
+// The HTML spec's valid-email grammar (what a native type="email" input accepts: limited
+// local-part characters, 1-63 character labels that don't start or end with a hyphen),
+// narrowed to require a dotted domain ending in an alphabetic or punycode (xn--) TLD.
+const emailPattern =
+  /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{0,57}[a-z0-9])$/i
 
 export default function Join() {
   const [searchParams, setSearchParams] = useSearchParams()
