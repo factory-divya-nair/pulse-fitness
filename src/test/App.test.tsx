@@ -42,7 +42,8 @@ describe('App', () => {
 
   it('describes the clubs without naming regions some clubs are outside of', () => {
     renderAt('/locations')
-    const lead = screen.getByText(/clubs across/i)
+    const region = screen.getByRole('region', { name: /find a club near you/i })
+    const lead = within(region).getByText(/clubs across/i)
     expect(lead).toHaveTextContent(`${locations.length} clubs across the U.S.`)
     expect(lead).not.toHaveTextContent(/midwest|mountain west/i)
   })
