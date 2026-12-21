@@ -2,7 +2,7 @@
 name: qa-web
 description: >
   QA tests for the Pulse Fitness web app (Vite + React 19 + React Router single-page site).
-  Covers the home page, header and footer navigation, membership plans, class schedule,
+  Covers the home page, header and footer navigation, membership plans, the join page, class schedule,
   club locations, and the not found page, tested in a real browser as an anonymous visitor.
 ---
 
@@ -39,7 +39,7 @@ Page content comes from static typed data. Read the PR branch's files for expect
 - `src/data/classes.ts`: class schedule rows, and the `studios` cards on the home page
 - `src/data/locations.ts`: club list, addresses, amenities
 - `src/data/amenities.ts`: home page amenity tiles
-- Components: `src/components/Header.tsx`, `Footer.tsx`, `PlanCard.tsx`; pages in `src/pages/`
+- Components: `src/components/Header.tsx`, `Footer.tsx`, `PlanCard.tsx`; pages in `src/pages/` (the join form and its validation messages are in `src/pages/Join.tsx`)
 
 When the diff changes one of these files, assert the NEW values from the branch.
 
@@ -52,10 +52,11 @@ Pick only the flows the diff touches, plus adjacent integration checks. Map chan
 | `src/pages/Home.tsx`, `src/data/amenities.ts` | home |
 | `src/components/Header.tsx` | header-navigation (+ a quick check on two pages) |
 | `src/components/Footer.tsx` | footer (+ a quick check on two pages) |
-| `src/pages/Memberships.tsx`, `src/components/PlanCard.tsx`, `src/data/plans.ts` | memberships |
+| `src/pages/Memberships.tsx`, `src/components/PlanCard.tsx`, `src/data/plans.ts` | memberships, join |
+| `src/pages/Join.tsx` | join (+ memberships, which links into it) |
 | `src/pages/Classes.tsx` | classes |
 | `src/data/classes.ts` | classes + home (it also supplies the `studios` cards in "Classes for every goal") |
-| `src/pages/Locations.tsx`, `src/data/locations.ts` | locations (+ home, which shows the first 4 clubs) |
+| `src/pages/Locations.tsx`, `src/data/locations.ts` | locations (+ home, which shows the first 4 clubs, + join, which lists every club) |
 | `src/pages/NotFound.tsx`, `src/App.tsx` routes | not-found, header-navigation |
 | `src/index.css`, `index.html`, `src/main.tsx`, `src/App.tsx` layout | responsive-layout + the flows for the pages whose styles changed |
 | `package.json`, `package-lock.json`, `vite.config.ts`, `tsconfig*.json` | smoke: home, header-navigation, one deep link |
@@ -82,7 +83,16 @@ Pick only the flows the diff touches, plus adjacent integration checks. Map chan
 1. Open `/memberships`. Heading: "Memberships that fit your life".
 2. One card (`article`, named by the plan) per plan in `src/data/plans.ts`, each with the monthly price (`$X.XX` and "/mo"), tagline, features, and the "$<enrollment> enrollment fee · $<annual> annual fee" line.
 3. Only the `featured` plan shows the "Most popular" badge.
-4. Each card has a "Choose <plan>" button. Today these buttons have no action: clicking must not navigate, throw, or change the page. If the diff adds behavior, test the new behavior instead.
+4. Each card has a "Choose <plan>" link (a real link, reachable with Tab and activated with Enter) pointing to `/join?plan=<plan id>`. Clicking it opens the join page with that plan preselected (see **join**).
+
+### join
+1. From `/memberships`, click "Choose <plan>" for each plan in turn (use the keyboard for at least one). The URL is `/join?plan=<id>`, the page opens scrolled to the top (also when chosen from far down the page on mobile), and the heading reads "Join Pulse Fitness".
+2. The "Selected plan" summary shows the plan's name, monthly price (`$X.XX` "/mo"), tagline, features, and fee line from `src/data/plans.ts`. The "Plan" select shows the same plan, and the submit button reads "Join <plan>".
+3. Switch the plan with the "Plan" select: the summary, URL `plan` param, and button update without losing typed form values.
+4. The "Home club" select lists one option per club in `src/data/locations.ts` (plus the "Choose a club" placeholder).
+5. Submit empty: errors appear under Full name ("Enter your name."), Email ("Enter your email."), and Home club ("Choose a home club."); no confirmation shows. Enter an invalid email such as `sam@example` and submit again: "Enter a valid email address." appears. After each failed submit, focus moves to the first invalid field.
+6. Fill valid synthetic values and submit: an on-page confirmation "You're in, <first name>" names the plan and club ("Welcome to the <plan> membership at <club>"). Nothing is sent over the network (no new requests in the browser's network log on submit).
+7. Boundary: open `/join` and `/join?plan=unknown`. The summary reads "No plan selected" with a "compare memberships" link to `/memberships`, the Plan select is empty, and submitting asks to "Choose a plan.".
 
 ### classes
 1. Open `/classes`. Heading: "Weekly class schedule".

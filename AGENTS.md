@@ -14,7 +14,7 @@ Run lint, test, and build before opening a PR. CI runs the same three checks.
 
 ## Layout
 
-- `src/pages/` one component per route (`Home`, `Memberships`, `Classes`, `Locations`, `NotFound`)
+- `src/pages/` one component per route (`Home`, `Memberships`, `Join`, `Classes`, `Locations`, `NotFound`)
 - `src/components/` shared UI (`Header`, `Footer`, `PlanCard`)
 - `src/data/` static typed data (plans, locations, classes, amenities); there is no backend
 - `src/index.css` all styles, using the CSS variables in `:root`
