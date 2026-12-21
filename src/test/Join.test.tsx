@@ -90,6 +90,7 @@ describe('Join flow', () => {
     'sam<x>@example.com',
     '"sam"@example.com',
     `sam@${'a'.repeat(64)}.com`,
+    `sam@example.xn--${'a'.repeat(59)}b`,
   ])('rejects the invalid email address %s', async (email) => {
     const user = userEvent.setup()
     renderAt('/join?plan=plus')
@@ -122,7 +123,7 @@ describe('Join flow', () => {
     expect(scrollTo).not.toHaveBeenCalled()
   })
 
-  it.each(['sam@example.com', 'sam.rivera+gym@mail.example.co', 'sam@example.xn--p1ai', 'sam@example.XN--P1AI', 'Sam@Example.COM', "o'brien_j@sub.example.org"])('accepts the valid email address %s', async (email) => {
+  it.each(['sam@example.com', 'sam.rivera+gym@mail.example.co', 'sam@example.xn--p1ai', 'sam@example.XN--P1AI', 'Sam@Example.COM', "o'brien_j@sub.example.org", `sam@example.xn--${'a'.repeat(58)}b`])('accepts the valid email address %s', async (email) => {
     const user = userEvent.setup()
     renderAt('/join?plan=plus')
     await fillForm(user, { email })

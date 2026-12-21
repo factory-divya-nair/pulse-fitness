@@ -11,7 +11,7 @@ type Errors = Partial<Record<Field, string>>
 // local-part characters, 1-63 character labels that don't start or end with a hyphen),
 // narrowed to require a dotted domain ending in an alphabetic or punycode (xn--) TLD.
 const emailPattern =
-  /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{0,57}[a-z0-9])$/i
+  /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{0,58}[a-z0-9])$/i
 
 export default function Join() {
   const [searchParams, setSearchParams] = useSearchParams()
