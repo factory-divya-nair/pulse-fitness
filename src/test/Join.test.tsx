@@ -1,0 +1,103 @@
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
+import { describe, expect, it } from 'vitest'
+import App from '../App.tsx'
+import { locations } from '../data/locations.ts'
+import { plans } from '../data/plans.ts'
+
+function renderAt(path: string) {
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <App />
+    </MemoryRouter>,
+  )
+}
+
+const plus = plans.find((p) => p.id === 'plus')!
+const summary = () => screen.getByRole('complementary', { name: /selected plan/i })
+
+async function fillForm(user: ReturnType<typeof userEvent.setup>, { name = 'Sam Rivera', email = 'sam@example.com', club = locations[0].id } = {}) {
+  if (name) await user.type(screen.getByLabelText(/full name/i), name)
+  if (email) await user.type(screen.getByLabelText(/email/i), email)
+  if (club) await user.selectOptions(screen.getByRole('combobox', { name: /home club/i }), club)
+}
+
+describe('Join flow', () => {
+  it('links each "Choose <plan>" button to the join page with that plan', () => {
+    renderAt('/memberships')
+    for (const plan of plans) {
+      const card = screen.getByRole('article', { name: plan.name })
+      expect(within(card).getByRole('link', { name: `Choose ${plan.name}` })).toHaveAttribute('href', `/join?plan=${plan.id}`)
+    }
+  })
+
+  it('opens the join page with the chosen plan preselected', async () => {
+    const user = userEvent.setup()
+    renderAt('/memberships')
+    await user.click(screen.getByRole('link', { name: `Choose ${plus.name}` }))
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/join pulse fitness/i)
+    expect(within(summary()).getByRole('heading', { name: plus.name })).toBeInTheDocument()
+    expect(within(summary()).getByText(`$${plus.monthlyPrice.toFixed(2)}`)).toBeInTheDocument()
+    for (const feature of plus.features) expect(within(summary()).getByText(feature)).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: /plan/i })).toHaveValue(plus.id)
+  })
+
+  it('lets the visitor switch plans', async () => {
+    const user = userEvent.setup()
+    renderAt('/join?plan=basic')
+    await user.selectOptions(screen.getByRole('combobox', { name: /plan/i }), 'studio')
+    expect(within(summary()).getByRole('heading', { name: 'Studio' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Join Studio' })).toBeInTheDocument()
+  })
+
+  it('offers every club as a home club option', () => {
+    renderAt('/join?plan=basic')
+    const club = screen.getByRole('combobox', { name: /home club/i })
+    // One placeholder option plus one per club.
+    expect(within(club).getAllByRole('option')).toHaveLength(locations.length + 1)
+  })
+
+  it.each(['/join', '/join?plan=platinum'])('prompts to choose a plan when the plan is missing or unknown (%s)', async (path) => {
+    const user = userEvent.setup()
+    renderAt(path)
+    expect(within(summary()).getByRole('heading', { name: /no plan selected/i })).toBeInTheDocument()
+    expect(within(summary()).getByRole('link', { name: /compare memberships/i })).toHaveAttribute('href', '/memberships')
+    expect(screen.getByRole('combobox', { name: /plan/i })).toHaveValue('')
+    await fillForm(user)
+    await user.click(screen.getByRole('button', { name: 'Join' }))
+    expect(screen.getByText('Choose a plan.')).toBeInTheDocument()
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+
+  it('requires name, email, and home club', async () => {
+    const user = userEvent.setup()
+    renderAt('/join?plan=plus')
+    await user.click(screen.getByRole('button', { name: 'Join Plus' }))
+    expect(screen.getByLabelText(/full name/i)).toHaveAccessibleDescription('Enter your name.')
+    expect(screen.getByLabelText(/email/i)).toHaveAccessibleDescription('Enter your email.')
+    expect(screen.getByRole('combobox', { name: /home club/i })).toHaveAccessibleDescription('Choose a home club.')
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+
+  it('rejects an invalid email address', async () => {
+    const user = userEvent.setup()
+    renderAt('/join?plan=plus')
+    await fillForm(user, { email: 'sam@example' })
+    await user.click(screen.getByRole('button', { name: 'Join Plus' }))
+    expect(screen.getByLabelText(/email/i)).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByText('Enter a valid email address.')).toBeInTheDocument()
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+
+  it('shows a confirmation naming the plan after a valid submit', async () => {
+    const user = userEvent.setup()
+    renderAt('/join?plan=plus')
+    await fillForm(user)
+    await user.click(screen.getByRole('button', { name: 'Join Plus' }))
+    const confirmation = screen.getByRole('status')
+    expect(within(confirmation).getByRole('heading', { level: 1 })).toHaveTextContent(/you're in, sam/i)
+    expect(confirmation).toHaveTextContent(`Welcome to the ${plus.name} membership at ${locations[0].name}`)
+    expect(screen.queryByRole('form', { name: /join form/i })).not.toBeInTheDocument()
+  })
+})

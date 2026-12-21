@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import type { Plan } from '../data/plans.ts'
 
 export default function PlanCard({ plan }: { plan: Plan }) {
@@ -16,9 +17,9 @@ export default function PlanCard({ plan }: { plan: Plan }) {
         ))}
       </ul>
       <p className="plan__fee muted">${plan.enrollmentFee} enrollment fee · ${plan.annualFee} annual fee</p>
-      <button type="button" className="btn btn--primary btn--block">
+      <Link to={`/join?plan=${plan.id}`} className="btn btn--primary btn--block">
         Choose {plan.name}
-      </button>
+      </Link>
     </article>
   )
 }
