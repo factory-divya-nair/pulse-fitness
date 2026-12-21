@@ -6,7 +6,7 @@ export default function Locations() {
       <h1 id="locations-heading">
         Find a club <em>near you</em>
       </h1>
-      <p className="lead muted">{locations.length} clubs across the Midwest and Mountain West.</p>
+      <p className="lead muted">{locations.length} clubs across the U.S.</p>
       <ul className="card-grid" aria-label="Club locations">
         {locations.map((location) => (
           <li key={location.id} className="card">
