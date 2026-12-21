@@ -2,7 +2,7 @@ import { render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
 import App from '../App.tsx'
-import { classes } from '../data/classes.ts'
+import { classes, studios } from '../data/classes.ts'
 import { locations } from '../data/locations.ts'
 import { plans } from '../data/plans.ts'
 
@@ -19,6 +19,17 @@ describe('App', () => {
     renderAt('/')
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/stronger every day/i)
     expect(screen.getAllByRole('link', { name: /join now/i }).length).toBeGreaterThan(0)
+  })
+
+  it('shows a home page studio card for every studio on the class schedule', () => {
+    renderAt('/')
+    const section = screen.getByRole('region', { name: /classes for every goal/i })
+    const scheduledStudioIds = new Set(classes.map((fitnessClass) => fitnessClass.studio))
+    for (const studioId of scheduledStudioIds) {
+      const studio = studios.find((s) => s.id === studioId)
+      expect(studio, `studio ${studioId} is missing from studios`).toBeDefined()
+      expect(within(section).getByRole('heading', { level: 3, name: studio!.name })).toBeInTheDocument()
+    }
   })
 
   it('lists every membership plan with its price', () => {

@@ -15,6 +15,7 @@ export const studios: { id: Studio; name: string; description: string }[] = [
   { id: 'STRENGTH', name: 'Strength', description: 'Progressive lifting programs that build real muscle.' },
   { id: 'YOGA', name: 'Yoga', description: 'Stretch, breathe, and recover in a heated studio.' },
   { id: 'PILATES', name: 'Pilates', description: 'Reformer classes for core strength and control.' },
+  { id: 'CYCLE', name: 'Cycle', description: 'Rhythm-driven indoor rides that build endurance.' },
 ]
 
 export const classes: FitnessClass[] = [
