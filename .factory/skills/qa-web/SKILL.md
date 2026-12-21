@@ -91,7 +91,7 @@ Pick only the flows the diff touches, plus adjacent integration checks. Map chan
 
 ### locations
 1. Open `/locations`. Heading: "Find a club near you".
-2. The lead text reads "<count> clubs across the Midwest and Mountain West." with the count from `src/data/locations.ts`.
+2. The lead text reads "<count> clubs across the U.S." with the count from `src/data/locations.ts`.
 3. The "Club locations" list has one card per club, each with name, address, city/state/zip, and amenity tags.
 
 ### not-found

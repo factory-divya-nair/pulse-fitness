@@ -40,6 +40,13 @@ describe('App', () => {
     expect(within(list).getAllByRole('heading', { level: 3 })).toHaveLength(locations.length)
   })
 
+  it('describes the clubs without naming regions some clubs are outside of', () => {
+    renderAt('/locations')
+    const lead = screen.getByText(/clubs across/i)
+    expect(lead).toHaveTextContent(`${locations.length} clubs across the U.S.`)
+    expect(lead).not.toHaveTextContent(/midwest|mountain west/i)
+  })
+
   it('renders a not found page for unknown routes', () => {
     renderAt('/nope')
     expect(screen.getByRole('heading', { name: /page not found/i })).toBeInTheDocument()
