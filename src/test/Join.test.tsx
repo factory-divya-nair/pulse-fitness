@@ -112,7 +112,7 @@ describe('Join flow', () => {
     expect(scrollTo).not.toHaveBeenCalled()
   })
 
-  it.each(['sam@example.com', 'sam.rivera+gym@mail.example.co', 'sam@example.xn--p1ai'])('accepts the valid email address %s', async (email) => {
+  it.each(['sam@example.com', 'sam.rivera+gym@mail.example.co', 'sam@example.xn--p1ai', 'sam@example.XN--P1AI', 'Sam@Example.COM'])('accepts the valid email address %s', async (email) => {
     const user = userEvent.setup()
     renderAt('/join?plan=plus')
     await fillForm(user, { email })

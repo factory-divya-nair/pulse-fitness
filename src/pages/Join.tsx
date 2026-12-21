@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import PlanDetails from '../components/PlanDetails.tsx'
 import { locations } from '../data/locations.ts'
@@ -8,8 +8,8 @@ type Field = 'plan' | 'name' | 'email' | 'club'
 type Errors = Partial<Record<Field, string>>
 
 // Requires a dotted domain whose labels are non-empty and don't start or end with a hyphen,
-// ending in an alphabetic or punycode (xn--) top-level domain.
-const emailPattern = /^[^\s@]+@(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+(?:[A-Za-z]{2,}|xn--[A-Za-z0-9-]*[A-Za-z0-9])$/
+// ending in an alphabetic or punycode (xn--) top-level domain. Domains are case-insensitive.
+const emailPattern = /^[^\s@]+@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:[a-z]{2,}|xn--[a-z0-9-]*[a-z0-9])$/i
 
 export default function Join() {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -25,7 +25,8 @@ export default function Join() {
 
   // Client-side navigation keeps the previous page's scroll position (e.g. from far down
   // the stacked plan cards on mobile), so start at the top on entry and on confirmation.
-  useEffect(() => {
+  // A layout effect resets it before the first paint of the new page.
+  useLayoutEffect(() => {
     window.scrollTo(0, 0)
   }, [isConfirmed])
 
