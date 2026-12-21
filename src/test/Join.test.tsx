@@ -18,8 +18,8 @@ const plus = plans.find((p) => p.id === 'plus')!
 const summary = () => screen.getByRole('complementary', { name: /selected plan/i })
 
 async function fillForm(user: ReturnType<typeof userEvent.setup>, { name = 'Sam Rivera', email = 'sam@example.com', club = locations[0].id } = {}) {
-  if (name) await user.type(screen.getByLabelText(/full name/i), name)
-  if (email) await user.type(screen.getByLabelText(/email/i), email)
+  if (name) await user.type(screen.getByRole('textbox', { name: /full name/i }), name)
+  if (email) await user.type(screen.getByRole('textbox', { name: /email/i }), email)
   if (club) await user.selectOptions(screen.getByRole('combobox', { name: /home club/i }), club)
 }
 
@@ -74,8 +74,8 @@ describe('Join flow', () => {
     const user = userEvent.setup()
     renderAt('/join?plan=plus')
     await user.click(screen.getByRole('button', { name: 'Join Plus' }))
-    expect(screen.getByLabelText(/full name/i)).toHaveAccessibleDescription('Enter your name.')
-    expect(screen.getByLabelText(/email/i)).toHaveAccessibleDescription('Enter your email.')
+    expect(screen.getByRole('textbox', { name: /full name/i })).toHaveAccessibleDescription('Enter your name.')
+    expect(screen.getByRole('textbox', { name: /email/i })).toHaveAccessibleDescription('Enter your email.')
     expect(screen.getByRole('combobox', { name: /home club/i })).toHaveAccessibleDescription('Choose a home club.')
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
   })
@@ -85,7 +85,7 @@ describe('Join flow', () => {
     renderAt('/join?plan=plus')
     await fillForm(user, { email })
     await user.click(screen.getByRole('button', { name: 'Join Plus' }))
-    expect(screen.getByLabelText(/email/i)).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByRole('textbox', { name: /email/i })).toHaveAttribute('aria-invalid', 'true')
     expect(screen.getByText('Enter a valid email address.')).toBeInTheDocument()
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
   })
@@ -94,10 +94,10 @@ describe('Join flow', () => {
     const user = userEvent.setup()
     renderAt('/join?plan=plus')
     await user.click(screen.getByRole('button', { name: 'Join Plus' }))
-    expect(screen.getByLabelText(/full name/i)).toHaveFocus()
+    expect(screen.getByRole('textbox', { name: /full name/i })).toHaveFocus()
     await fillForm(user, { email: 'sam@example..com', club: '' })
     await user.click(screen.getByRole('button', { name: 'Join Plus' }))
-    expect(screen.getByLabelText(/email/i)).toHaveFocus()
+    expect(screen.getByRole('textbox', { name: /email/i })).toHaveFocus()
   })
 
   it('scrolls to the top when the join page opens but not when the plan changes', async () => {
@@ -110,6 +110,25 @@ describe('Join flow', () => {
     scrollTo.mockClear()
     await user.selectOptions(screen.getByRole('combobox', { name: /plan/i }), 'basic')
     expect(scrollTo).not.toHaveBeenCalled()
+  })
+
+  it.each(['sam@example.com', 'sam.rivera+gym@mail.example.co', 'sam@example.xn--p1ai'])('accepts the valid email address %s', async (email) => {
+    const user = userEvent.setup()
+    renderAt('/join?plan=plus')
+    await fillForm(user, { email })
+    await user.click(screen.getByRole('button', { name: 'Join Plus' }))
+    expect(screen.getByRole('status')).toHaveTextContent(`Welcome to the ${plus.name} membership`)
+  })
+
+  it('scrolls to the top when the confirmation replaces the form', async () => {
+    const user = userEvent.setup()
+    const scrollTo = vi.spyOn(window, 'scrollTo')
+    renderAt('/join?plan=plus')
+    await fillForm(user)
+    scrollTo.mockClear()
+    await user.click(screen.getByRole('button', { name: 'Join Plus' }))
+    expect(screen.getByRole('status')).toBeInTheDocument()
+    expect(scrollTo).toHaveBeenCalledWith(0, 0)
   })
 
   it('shows a confirmation naming the plan after a valid submit', async () => {

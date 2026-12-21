@@ -7,8 +7,9 @@ import { plans } from '../data/plans.ts'
 type Field = 'plan' | 'name' | 'email' | 'club'
 type Errors = Partial<Record<Field, string>>
 
-// Requires a dotted domain whose labels are non-empty and don't start or end with a hyphen.
-const emailPattern = /^[^\s@]+@(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,}$/
+// Requires a dotted domain whose labels are non-empty and don't start or end with a hyphen,
+// ending in an alphabetic or punycode (xn--) top-level domain.
+const emailPattern = /^[^\s@]+@(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+(?:[A-Za-z]{2,}|xn--[A-Za-z0-9-]*[A-Za-z0-9])$/
 
 export default function Join() {
   const [searchParams, setSearchParams] = useSearchParams()
